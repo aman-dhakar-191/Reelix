@@ -138,7 +138,7 @@ private fun MainScreen(controller: DownloadController, webView: WebView, resumes
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        if (saved.isEmpty()) "Saved reels show up here." else "Saved reels",
+                        if (saved.isEmpty()) "What you save shows up here." else "Saved",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                     )
@@ -168,7 +168,7 @@ private fun Header() {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "In Instagram, tap Share on a reel and pick Reelix. Or paste its link here.",
+            "In Instagram, tap Share on a reel or post and pick Reelix. Or paste its link here.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -193,7 +193,7 @@ private fun LinkCard(
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onSave, enabled = link.isNotBlank() && !busy) { Text("Save reel") }
+            Button(onClick = onSave, enabled = link.isNotBlank() && !busy) { Text("Save") }
             TextButton(onClick = onPaste, enabled = !busy) { Text("Paste") }
         }
     }

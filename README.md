@@ -29,8 +29,25 @@ This uses Instagram's private web API, which is against Instagram's terms and ca
 ## AI agents
 
 Turn on Settings > AI agents to let agent apps like [Agent Bridge](https://github.com/aman-dhakar-191/AgentBridge)
-use Reelix. It offers two tools: `save_reel` (save a public reel from its link) and `list_saved_reels`. Each agent
+use Reelix. It offers two tools: `save_reel` (save a public reel or post from its link) and `list_saved_reels` (what's
+saved, with each post's caption and song). Each agent
 app needs your OK once. The switch is off by default.
+
+## Captions and songs for other apps
+
+Reelix saves videos to Movies/Reelix and photos to Pictures/Reelix. For each file it also keeps the post's link,
+username, caption and song, which other apps can read through a read-only content provider:
+
+- URI: `content://io.github.amandhakar.reelix.posts/media`, one row per saved file, newest first.
+- Permission: the reading app declares
+  `<uses-permission android:name="io.github.amandhakar.reelix.permission.READ_SAVED_POSTS" />` and, for Android 11+
+  package visibility, `<queries><provider android:authorities="io.github.amandhakar.reelix.posts" /></queries>`.
+- Columns: `media_uri` (the file's MediaStore uri), `file_name`, `relative_path`, `mime_type`, `is_video` (0 or 1),
+  `shortcode`, `post_url`, `username`, `caption`, `song_title`, `song_artist`, `item_index` and `item_count`
+  (place in a carousel, from 1), `saved_at` (milliseconds).
+- Filter with a normal selection, for example `file_name = ?` or `media_uri = ?`.
+
+Caption and song are empty when Instagram didn't include them. Files saved before 0.3.0 have no row.
 
 ## Build
 

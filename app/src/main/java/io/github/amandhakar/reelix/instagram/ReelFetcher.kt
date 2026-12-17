@@ -91,15 +91,15 @@ class ReelFetcher(private val webView: WebView) {
             when (kind) {
                 "product" -> {
                     val info = runCatching { MediaParser.parseProduct(JSONObject(payload), link.shortcode) }.getOrNull()
-                    if (info != null && info.videos.isNotEmpty()) return info
-                    if (info != null) throw ReelFetchException("There's no video in this post.")
+                    if (info != null && info.media.isNotEmpty()) return info
+                    if (info != null) throw ReelFetchException("There's no photo or video in this post to save.")
                     notes += "unreadable media"
                 }
                 "scripts" -> {
                     val scripts = runCatching { JSONArray(payload) }.getOrNull()
                         ?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }.orEmpty()
                     MediaParser.parseFromPageScripts(scripts, link.shortcode)?.let { return it }
-                    notes += "page had no video"
+                    notes += "page had no media"
                 }
                 else -> notes += "$kind $payload".take(300)
             }
@@ -183,7 +183,7 @@ class ReelFetcher(private val webView: WebView) {
   function cookie(name){ var m = document.cookie.match('(?:^|; )' + name + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : null; }
   function pageScripts(){
     var out = [], s = document.getElementsByTagName('script');
-    for (var i = 0; i < s.length; i++) { var t = s[i].textContent; if (t && t.indexOf('xig_polaris_media') >= 0 && t.indexOf('video_versions') >= 0) out.push(t); }
+    for (var i = 0; i < s.length; i++) { var t = s[i].textContent; if (t && t.indexOf('xig_polaris_media') >= 0) out.push(t); }
     return out;
   }
   var base = { 'X-IG-App-ID': cfg.appId, 'X-ASBD-ID': cfg.asbdId, 'X-IG-WWW-Claim': '0', 'Accept': '*/*' };
