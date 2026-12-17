@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reelix "Reel drop": a mint film reel with a save arrow in its hub. 108dp adaptive grid, inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillType="evenOdd" android:fillColor="#FF3DDC97"
+        android:pathData="M24.00,54.00 A30.00,30.00 0 1,0 84.00,54.00 A30.00,30.00 0 1,0 24.00,54.00 Z M47.46,33.62 A6.54,6.54 0 1,0 60.54,33.62 A6.54,6.54 0 1,0 47.46,33.62 Z M66.88,47.65 A6.54,6.54 0 1,0 79.96,47.65 A6.54,6.54 0 1,0 66.88,47.65 Z M59.38,70.54 A6.54,6.54 0 1,0 72.46,70.54 A6.54,6.54 0 1,0 59.38,70.54 Z M35.54,70.54 A6.54,6.54 0 1,0 48.62,70.54 A6.54,6.54 0 1,0 35.54,70.54 Z M28.04,47.65 A6.54,6.54 0 1,0 41.12,47.65 A6.54,6.54 0 1,0 28.04,47.65 Z M45.15,54.00 A8.85,8.85 0 1,0 62.85,54.00 A8.85,8.85 0 1,0 45.15,54.00 Z" />
+    <path android:strokeColor="#FF3DDC97" android:strokeWidth="2.31"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M54.00,49.38 L54.00,57.85 M50.54,55.15 L54.00,58.62 L57.46,55.15" />
+</vector>

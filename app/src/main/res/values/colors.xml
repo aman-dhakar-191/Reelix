@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FF14172C</color>
+    <color name="reelix_background_light">#FFF7F8FC</color>
+    <color name="reelix_background_dark">#FF0B0D1A</color>
+</resources>
