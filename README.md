@@ -1,1 +1,31 @@
 # Reelix
+
+Save Instagram reels to your phone's gallery. Built for a private app store, for personal use.
+
+## Use it
+
+- In Instagram, tap **Share** on a reel, then pick **Save with Reelix** from the share sheet. A small sheet opens over Instagram, saves the video and gives you **Open** and **Share**.
+- Or open Reelix, paste the reel's link and tap **Save reel**.
+
+Videos land in **Movies/Reelix**, so every gallery app shows them. A reel you saved before isn't downloaded again.
+
+Works for public reels and video posts (all videos of a carousel). Private reels aren't supported yet.
+
+## How it works
+
+Reelix asks Instagram about the post the way Instagram's own website does, from a hidden WebView on the phone. The WebView is the phone's real Chrome engine, so Instagram sees an ordinary mobile browser on the phone's own connection. The calls follow [yt-dlp's Instagram extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/instagram.py):
+
+1. `GET /api/v1/web/get_ruling_for_content/` (sets Instagram's cookies)
+2. `POST /api/graphql` with the page's LSD token and the post's media id (`PolarisLoggedOutDesktopWWWPostRootContentQuery`)
+3. If that comes back empty: the media JSON embedded in the reel's own page
+4. Last: the `video_url` in the embed page (`/p/<code>/embed/captioned/`)
+
+The response holds direct mp4 links on Instagram's video servers; Reelix downloads the largest one.
+
+Instagram changes the graphql `doc_id` now and then. The app reads [`config/instagram.json`](config/instagram.json) from this repo (cached for 6 hours), so updating that file fixes installed copies without a new release.
+
+This uses Instagram's private web API, which is against Instagram's terms and can stop working at any time.
+
+## Build
+
+CI builds with Gradle 9.9.3, AGP 9.5.3 and JDK 21 (see `.github/workflows`). Releases come from the **Release** workflow, which needs the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` secrets.
