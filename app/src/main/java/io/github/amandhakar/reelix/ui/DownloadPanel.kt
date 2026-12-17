@@ -41,14 +41,23 @@ fun DownloadPanel(
                 }
             }
             is DownloadState.Saved -> {
+                val photos = state.uris.count { isPhoto(context, it) }
+                val videos = state.uris.size - photos
                 val title = when {
-                    state.alreadyHad -> "You already saved this reel"
-                    state.uris.size > 1 -> "Saved ${state.uris.size} videos"
+                    state.alreadyHad -> "You already saved this post"
+                    state.uris.size > 1 -> "Saved " + listOfNotNull(
+                        countOf(photos, "photo"),
+                        countOf(videos, "video"),
+                    ).joinToString(" and ")
                     else -> "Saved to your gallery"
                 }
+                val where = listOfNotNull(
+                    if (videos > 0) "Movies/Reelix" else null,
+                    if (photos > 0) "Pictures/Reelix" else null,
+                ).joinToString(" and ")
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    listOfNotNull(state.username?.let { "From @$it." }, "It's in Movies/Reelix.").joinToString(" "),
+                    listOfNotNull(state.username?.let { "From @$it." }, "It's in $where.").joinToString(" "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -70,17 +79,36 @@ fun DownloadPanel(
     }
 }
 
+private fun countOf(n: Int, noun: String): String? = when (n) {
+    0 -> null
+    1 -> "1 $noun"
+    else -> "$n ${noun}s"
+}
+
+private fun isPhoto(context: android.content.Context, uri: Uri): Boolean =
+    runCatching { context.contentResolver.getType(uri) }.getOrNull()?.startsWith("image/") == true
+
+private fun typeOf(context: android.content.Context, uris: List<Uri>): String {
+    val types = uris.mapNotNull { runCatching { context.contentResolver.getType(it) }.getOrNull() }.toSet()
+    return when {
+        types.size == 1 -> types.first()
+        types.all { it.startsWith("image/") } -> "image/*"
+        types.all { it.startsWith("video/") } -> "video/*"
+        else -> "*/*"
+    }
+}
+
 fun open(context: android.content.Context, uri: Uri) {
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, typeOf(context, listOf(uri)))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
 }
 
 fun share(context: android.content.Context, uris: List<Uri>) {
     val intent = if (uris.size == 1) {
-        Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uris.first())
+        Intent(Intent.ACTION_SEND).setType(typeOf(context, uris)).putExtra(Intent.EXTRA_STREAM, uris.first())
     } else {
-        Intent(Intent.ACTION_SEND_MULTIPLE).setType("video/mp4")
+        Intent(Intent.ACTION_SEND_MULTIPLE).setType(typeOf(context, uris))
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
     }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching {

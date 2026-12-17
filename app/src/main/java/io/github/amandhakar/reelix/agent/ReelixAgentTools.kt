@@ -31,9 +31,11 @@ class ReelixAgentTools : AgentToolService() {
     override fun isEnabled(): Boolean = AgentPrefs(this).enabled
 
     override fun instructions(): String =
-        "Reelix saves Instagram reels and video posts to the phone's gallery (Movies/Reelix). Give save_reel the " +
-            "reel's link, like https://www.instagram.com/reel/ABC123/. Only public reels can be saved. A reel " +
-            "saved before isn't downloaded again. list_saved_reels shows what's already saved, newest first."
+        "Reelix saves Instagram reels and posts to the phone's gallery: videos in Movies/Reelix, photos in " +
+            "Pictures/Reelix. Give save_reel the link, like https://www.instagram.com/reel/ABC123/ or " +
+            "https://www.instagram.com/p/ABC123/. Only public posts can be saved. A post saved before isn't " +
+            "downloaded again. list_saved_reels shows what's saved, newest first, with each post's caption and song " +
+            "when Instagram gave them."
 
     override fun tools(): List<AgentTool> = listOf(saveReel, listSaved)
 
@@ -43,13 +45,13 @@ class ReelixAgentTools : AgentToolService() {
         AgentTool(
             name = "save_reel",
             title = "Save a reel",
-            description = "Downloads a public Instagram reel or video post to the phone's gallery from its link. " +
-                "A post with several videos saves each one.",
+            description = "Downloads a public Instagram reel or post (video, photo or carousel) to the phone's gallery " +
+                "from its link. A carousel saves each photo and video. Returns the saved files, caption and song.",
             readOnly = false,
             inputSchema = schema { string("link", "The reel's Instagram link", required = true) },
         ) { args ->
             val link = ReelLink.find(args.optString("link"))
-                ?: return@AgentTool ToolResult.error("That isn't a link to an Instagram reel or post.")
+                ?: return@AgentTool ToolResult.error("That isn't a link to an Instagram post or reel.")
             val already = withContext(Dispatchers.IO) { saver.existingFor(link.shortcode) }
             if (already.isNotEmpty()) {
                 return@AgentTool ToolResult.json(
@@ -68,13 +70,29 @@ class ReelixAgentTools : AgentToolService() {
             name = "list_saved_reels",
             title = "List saved reels",
             description = "The reels Reelix has saved to the gallery, newest first.",
-            inputSchema = schema { integer("limit", "Most reels to return (default 20)", min = 1, max = 100) },
+            inputSchema = schema { integer("limit", "Most files to return (default 20)", min = 1, max = 100) },
         ) { args ->
-            val all = withContext(Dispatchers.IO) { saver.savedReels() }
+            val (all, details) = withContext(Dispatchers.IO) { saver.savedReels() to saver.posts.detailsByUri() }
             val page = all.take(args.optInt("limit", 20).coerceIn(1, 100))
             val list = JSONArray()
-            page.forEach { r -> list.put(JSONObject().put("file", r.name).put("saved_at", date(r.dateAdded))) }
-            ToolResult.json(JSONObject().put("total", all.size).put("reels", list))
+            page.forEach { r ->
+                val folder = if (r.isVideo) ReelSaver.VIDEO_FOLDER else ReelSaver.PHOTO_FOLDER
+                val d = details[r.uri.toString()]
+                list.put(
+                    JSONObject()
+                        .put("file", folder + r.name)
+                        .put("type", if (r.isVideo) "video" else "photo")
+                        .put("saved_at", date(r.dateAdded))
+                        .apply {
+                            if (d != null) {
+                                put("post", d.postUrl)
+                                d.caption?.let { put("caption", it) }
+                                d.songTitle?.let { put("song", listOfNotNull(it, d.songArtist).joinToString(" by ")) }
+                            }
+                        },
+                )
+            }
+            ToolResult.json(JSONObject().put("total", all.size).put("files", list))
         }
 
     /** Asks Instagram in a hidden WebView made for this call, then saves each video. */
@@ -85,14 +103,16 @@ class ReelixAgentTools : AgentToolService() {
             val fetcher = withContext(Dispatchers.Main) { ReelFetcher(webView) }
             val userAgent = withContext(Dispatchers.Main) { fetcher.userAgent }
             val info = fetcher.fetch(link, config)
-            val uris = info.videos.mapIndexed { index, video ->
-                saver.save(video, saver.fileName(info, index), userAgent) { }
-            }
+            val uris = info.media.indices.map { index -> saver.save(info, index, userAgent) { } }
             return ToolResult.json(
                 JSONObject()
                     .put("saved", true)
                     .put("already_saved", false)
-                    .apply { info.username?.let { put("from", "@$it") } }
+                    .apply {
+                        info.username?.let { put("from", "@$it") }
+                        info.caption?.let { put("caption", it) }
+                        info.song?.let { put("song", listOfNotNull(it.title, it.artist).joinToString(" by ")) }
+                    }
                     .put("files", files(uris)),
             )
         } finally {
@@ -101,7 +121,12 @@ class ReelixAgentTools : AgentToolService() {
     }
 
     private suspend fun files(uris: List<Uri>): JSONArray = withContext(Dispatchers.IO) {
-        JSONArray().apply { uris.forEach { put(ReelSaver.FOLDER + (saver.nameOf(it) ?: it.lastPathSegment.orEmpty())) } }
+        JSONArray().apply {
+            uris.forEach { uri ->
+                val folder = if (uri.toString().contains("/images/")) ReelSaver.PHOTO_FOLDER else ReelSaver.VIDEO_FOLDER
+                put(folder + (saver.nameOf(uri) ?: uri.lastPathSegment.orEmpty()))
+            }
+        }
     }
 
     private fun date(seconds: Long): String =

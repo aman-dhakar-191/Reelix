@@ -3,20 +3,25 @@ package io.github.amandhakar.reelix.instagram
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One video in a post. A carousel post can hold several. */
-data class ReelVideo(
+/** One photo or video in a post. A carousel post can hold several. */
+data class PostMedia(
     val url: String,
     val width: Int,
     val height: Int,
     val thumbnailUrl: String?,
+    val isVideo: Boolean = true,
 )
+
+/** The song a post uses, as Instagram names it. */
+data class Song(val title: String, val artist: String?)
 
 /** What Reelix knows about a post once Instagram has described it. */
 data class ReelInfo(
     val shortcode: String,
     val username: String?,
     val caption: String?,
-    val videos: List<ReelVideo>,
+    val media: List<PostMedia>,
+    val song: Song? = null,
 )
 
 /** Reads the media JSON that Instagram's web API and pages return. Pure Kotlin so it can be unit tested. */
@@ -31,12 +36,41 @@ object MediaParser {
         val caption = product.optJSONObject("caption")?.optString("text")?.takeIf { it.isNotBlank() }
         val carousel = product.optJSONArray("carousel_media")
         val items = if (carousel != null && carousel.length() > 0) carousel.objects() else listOf(product)
-        val videos = items.mapNotNull { bestVideo(it) }
-        return ReelInfo(shortcode, username, caption, videos)
+        val media = items.mapNotNull { bestVideo(it) ?: bestImage(it) }
+        return ReelInfo(shortcode, username, caption, media, song(product))
+    }
+
+    /**
+     * The post's song: a reel's licensed track, a reel's original audio, or the song added to a photo post.
+     * Instagram leaves these out for some posts when nobody is signed in.
+     */
+    fun song(product: JSONObject): Song? {
+        val clips = product.optJSONObject("clips_metadata")
+        val asset = clips?.optJSONObject("music_info")?.optJSONObject("music_asset_info")
+            ?: product.optJSONObject("music_metadata")?.optJSONObject("music_info")?.optJSONObject("music_asset_info")
+        if (asset != null) {
+            val title = asset.optString("title").trim()
+            if (title.isNotEmpty() && title != "null") {
+                return Song(title, asset.optString("display_artist").trim().takeIf { it.isNotEmpty() && it != "null" })
+            }
+        }
+        val original = clips?.optJSONObject("original_sound_info") ?: return null
+        val title = original.optString("original_audio_title").trim().takeIf { it.isNotEmpty() && it != "null" } ?: return null
+        val artist = original.optJSONObject("ig_artist")?.optString("username")?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+        return Song(title, artist)
+    }
+
+    /** The largest of a media item's image_versions2 candidates. Used for photos. */
+    fun bestImage(media: JSONObject): PostMedia? {
+        val best = media.optJSONObject("image_versions2")?.optJSONArray("candidates")?.objects()
+            ?.filter { it.optString("url").startsWith("https://") }
+            ?.maxByOrNull { it.optInt("width") * it.optInt("height") }
+            ?: return null
+        return PostMedia(best.getString("url"), best.optInt("width"), best.optInt("height"), best.getString("url"), isVideo = false)
     }
 
     /** The largest of a media item's video_versions, or null for a photo. */
-    fun bestVideo(media: JSONObject): ReelVideo? {
+    fun bestVideo(media: JSONObject): PostMedia? {
         val versions = media.optJSONArray("video_versions") ?: return null
         val best = versions.objects()
             .filter { it.optString("url").startsWith("https://") }
@@ -44,7 +78,7 @@ object MediaParser {
             ?: return null
         val thumb = media.optJSONObject("image_versions2")?.optJSONArray("candidates")
             ?.objects()?.firstOrNull()?.optString("url")?.takeIf { it.startsWith("https://") }
-        return ReelVideo(best.getString("url"), best.optInt("width"), best.optInt("height"), thumb)
+        return PostMedia(best.getString("url"), best.optInt("width"), best.optInt("height"), thumb)
     }
 
     /**
@@ -64,7 +98,7 @@ object MediaParser {
                 val media = runCatching { JSONObject(obj) }.getOrNull() ?: continue
                 val product = media.optJSONObject("if_not_gated_logged_out") ?: media
                 val info = parseProduct(product, shortcode)
-                if (info.videos.isNotEmpty()) return info
+                if (info.media.isNotEmpty()) return info
             }
         }
         return null
@@ -72,7 +106,8 @@ object MediaParser {
 
     /**
      * Last resort: the embed page (instagram.com/p/<code>/embed/captioned/). Its HTML carries
-     * "video_url" inside escaped JSON, and sometimes a plain <video src>.
+     * "video_url" inside escaped JSON, and sometimes a plain <video src>. A photo post shows its picture as
+     * an <img class="EmbeddedMediaImage">.
      */
     fun parseFromEmbedHtml(html: String, shortcode: String): ReelInfo? {
         val urls = linkedSetOf<String>()
@@ -82,11 +117,17 @@ object MediaParser {
         Regex("""<video[^>]+src="(https://[^"]+)"""").findAll(html).forEach {
             urls += cleanEscapedUrl(it.groupValues[1])
         }
-        val videos = urls.filter { it.startsWith("https://") && !it.startsWith("https://www.instagram.com/") }
-            .map { ReelVideo(it, 0, 0, null) }
-        if (videos.isEmpty()) return null
+        var media = urls.filter { it.startsWith("https://") && !it.startsWith("https://www.instagram.com/") }
+            .map { PostMedia(it, 0, 0, null) }
+            .take(1)
+        if (media.isEmpty()) {
+            val img = Regex("""<img[^>]+class="EmbeddedMediaImage"[^>]+src="(https://[^"]+)"""").find(html)
+                ?: Regex("""<img[^>]+src="(https://[^"]+)"[^>]+class="EmbeddedMediaImage"""").find(html)
+            media = listOfNotNull(img?.let { cleanEscapedUrl(it.groupValues[1]) }?.let { PostMedia(it, 0, 0, it, isVideo = false) })
+        }
+        if (media.isEmpty()) return null
         val username = Regex("""class="UsernameText"[^>]*>([^<]+)<""").find(html)?.groupValues?.get(1)?.trim()
-        return ReelInfo(shortcode, username, null, videos.take(1))
+        return ReelInfo(shortcode, username, null, media)
     }
 
     /** Undoes JSON escaping, however many times the text was escaped. */

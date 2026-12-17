@@ -47,7 +47,7 @@ class DownloadController(
     fun start(text: String?) {
         val link = ReelLink.find(text)
         if (link == null) {
-            state = DownloadState.Failed("That isn't a link to an Instagram reel or post.", null)
+            state = DownloadState.Failed("That isn't a link to an Instagram post or reel.", null)
             return
         }
         job?.cancel()
@@ -67,15 +67,19 @@ class DownloadController(
                 state = DownloadState.Saved(null, already, alreadyHad = true)
                 return
             }
-            state = DownloadState.Working("Asking Instagram for the reel", null)
+            state = DownloadState.Working("Asking Instagram for the post", null)
             val config = InstagramConfig.load(context)
             val info = fetcher.fetch(link, config)
             val uris = mutableListOf<Uri>()
-            val count = info.videos.size
-            info.videos.forEachIndexed { index, video ->
-                val step = if (count > 1) "Saving video ${index + 1} of $count" else "Saving the reel"
+            val count = info.media.size
+            info.media.forEachIndexed { index, item ->
+                val step = when {
+                    count > 1 -> "Saving ${index + 1} of $count"
+                    item.isVideo -> "Saving the video"
+                    else -> "Saving the photo"
+                }
                 state = DownloadState.Working(step, 0f)
-                uris += saver.save(video, saver.fileName(info, index), fetcher.userAgent) { p ->
+                uris += saver.save(info, index, fetcher.userAgent) { p ->
                     state = DownloadState.Working(step, p.takeIf { it >= 0f })
                 }
             }
@@ -84,9 +88,9 @@ class DownloadController(
         } catch (c: CancellationException) {
             throw c
         } catch (e: ReelFetchException) {
-            state = DownloadState.Failed(e.message ?: "Instagram didn't share this reel.", text)
+            state = DownloadState.Failed(e.message ?: "Instagram didn't share this post.", text)
         } catch (e: Exception) {
-            state = DownloadState.Failed("Couldn't save the reel. ${e.message.orEmpty()}".trim(), text)
+            state = DownloadState.Failed("Couldn't save it. ${e.message.orEmpty()}".trim(), text)
         }
     }
 }

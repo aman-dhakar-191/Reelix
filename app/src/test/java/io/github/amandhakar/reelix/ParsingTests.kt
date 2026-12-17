@@ -1,6 +1,7 @@
 package io.github.amandhakar.reelix
 
 import io.github.amandhakar.reelix.instagram.MediaParser
+import io.github.amandhakar.reelix.instagram.Song
 import io.github.amandhakar.reelix.instagram.ReelLink
 import io.github.amandhakar.reelix.save.ReelSaver
 import org.json.JSONObject
@@ -40,24 +41,50 @@ class ParsingTests {
         )
         val info = MediaParser.parseProduct(product, "abc")
         assertEquals("maker", info.username)
-        assertEquals(1, info.videos.size)
-        assertEquals("https://v.cdn/big.mp4", info.videos[0].url)
-        assertEquals("https://i.cdn/t.jpg", info.videos[0].thumbnailUrl)
+        assertEquals(1, info.media.size)
+        assertEquals("https://v.cdn/big.mp4", info.media[0].url)
+        assertEquals("https://i.cdn/t.jpg", info.media[0].thumbnailUrl)
     }
 
-    @Test fun carouselKeepsOnlyVideos() {
+    @Test fun carouselKeepsPhotosAndVideosInOrder() {
         val product = JSONObject(
             """{"carousel_media":[
-                 {"image_versions2":{"candidates":[{"url":"https://i.cdn/a.jpg"}]}},
+                 {"image_versions2":{"candidates":[{"url":"https://i.cdn/small.jpg","width":320,"height":320},
+                                                   {"url":"https://i.cdn/a.jpg","width":1080,"height":1080}]}},
                  {"video_versions":[{"url":"https://v.cdn/1.mp4","width":720,"height":1280}]},
                  {"video_versions":[{"url":"https://v.cdn/2.mp4","width":720,"height":1280}]}]}""",
         )
-        assertEquals(listOf("https://v.cdn/1.mp4", "https://v.cdn/2.mp4"), MediaParser.parseProduct(product, "abc").videos.map { it.url })
+        val media = MediaParser.parseProduct(product, "abc").media
+        assertEquals(listOf("https://i.cdn/a.jpg", "https://v.cdn/1.mp4", "https://v.cdn/2.mp4"), media.map { it.url })
+        assertEquals(listOf(false, true, true), media.map { it.isVideo })
     }
 
-    @Test fun photoPostHasNoVideos() {
+    @Test fun photoPostIsOnePhoto() {
         val product = JSONObject("""{"image_versions2":{"candidates":[{"url":"https://i.cdn/a.jpg"}]}}""")
-        assertTrue(MediaParser.parseProduct(product, "abc").videos.isEmpty())
+        assertFalse(MediaParser.parseProduct(product, "abc").media.single().isVideo)
+    }
+
+    @Test fun readsLicensedSong() {
+        val product = JSONObject(
+            """{"clips_metadata":{"music_info":{"music_asset_info":{"title":"Kesariya","display_artist":"Arijit Singh"}}}}""",
+        )
+        assertEquals(Song("Kesariya", "Arijit Singh"), MediaParser.song(product))
+    }
+
+    @Test fun readsOriginalAudio() {
+        val product = JSONObject(
+            """{"clips_metadata":{"music_info":null,"original_sound_info":{"original_audio_title":"Original audio","ig_artist":{"username":"maker"}}}}""",
+        )
+        assertEquals(Song("Original audio", "maker"), MediaParser.song(product))
+    }
+
+    @Test fun readsPhotoPostSong() {
+        val product = JSONObject("""{"music_metadata":{"music_info":{"music_asset_info":{"title":"Song","display_artist":"Band"}}}}""")
+        assertEquals(Song("Song", "Band"), MediaParser.song(product))
+    }
+
+    @Test fun noSongIsNull() {
+        assertNull(MediaParser.song(JSONObject("{}")))
     }
 
     @Test fun readsMediaFromPageScript() {
@@ -66,18 +93,25 @@ class ParsingTests {
             "video_versions":[{"url":"https://v.cdn/p.mp4","width":720,"height":1280}]}}}}}}]]]}"""
         val info = MediaParser.parseFromPageScripts(listOf("nothing here", script), "abc")
         assertNotNull(info)
-        assertEquals("https://v.cdn/p.mp4", info!!.videos.single().url)
+        assertEquals("https://v.cdn/p.mp4", info!!.media.single().url)
         assertEquals("u1", info.username)
     }
 
     @Test fun readsEscapedVideoUrlFromEmbed() {
         val html = """<script>s.handle({\"gql_data\":{\"shortcode_media\":{\"video_url\":\"https:\\/\\/scontent.cdninstagram.com\\/v\\/t50.mp4?a=1\\u0026b=2\"}}})</script>"""
         val info = MediaParser.parseFromEmbedHtml(html, "abc")
-        assertEquals("https://scontent.cdninstagram.com/v/t50.mp4?a=1&b=2", info?.videos?.single()?.url)
+        assertEquals("https://scontent.cdninstagram.com/v/t50.mp4?a=1&b=2", info?.media?.single()?.url)
     }
 
-    @Test fun embedWithoutVideoIsNull() {
+    @Test fun embedWithoutMediaIsNull() {
         assertNull(MediaParser.parseFromEmbedHtml("<html><img src=\"https://x/y.jpg\"></html>", "abc"))
+    }
+
+    @Test fun readsPhotoFromEmbed() {
+        val html = """<img class="EmbeddedMediaImage" alt="x" src="https://scontent.cdninstagram.com/p.jpg?a=1&amp;b=2">"""
+        val info = MediaParser.parseFromEmbedHtml(html, "abc")
+        assertEquals("https://scontent.cdninstagram.com/p.jpg?a=1&b=2", info?.media?.single()?.url)
+        assertFalse(info!!.media.single().isVideo)
     }
 
     @Test fun matchesSavedFileNames() {
@@ -86,5 +120,7 @@ class ParsingTests {
         assertTrue(ReelSaver.isNameFor("reelix_Chunk8-jurw.mp4", "Chunk8-jurw"))
         assertFalse(ReelSaver.isNameFor("reelix_maker_Chunk8Xjurw.mp4", "Chunk8-jurw"))
         assertFalse(ReelSaver.isNameFor("reelix_maker_Chunk8-jurwz.mp4", "Chunk8-jurw"))
+        assertTrue(ReelSaver.isNameFor("reelix_maker_Chunk8-jurw_3.jpg", "Chunk8-jurw"))
+        assertFalse(ReelSaver.isNameFor("reelix_maker_Chunk8-jurw.txt", "Chunk8-jurw"))
     }
 }
