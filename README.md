@@ -26,6 +26,12 @@ Instagram changes the graphql `doc_id` now and then. The app reads [`config/inst
 
 This uses Instagram's private web API, which is against Instagram's terms and can stop working at any time.
 
+## AI agents
+
+Turn on Settings > AI agents to let agent apps like [Agent Bridge](https://github.com/aman-dhakar-191/AgentBridge)
+use Reelix. It offers two tools: `save_reel` (save a public reel from its link) and `list_saved_reels`. Each agent
+app needs your OK once. The switch is off by default.
+
 ## Build
 
 CI builds with Gradle 9.9.3, AGP 9.5.3 and JDK 21 (see `.github/workflows`). Releases come from the **Release** workflow, which needs the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` secrets.

@@ -71,7 +71,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.16.0")
+
+    // AI agents (Settings > AI agents, off by default)
+    implementation("aman-dhakar-191:agent-tools-sdk:0.12.3@aar")
 
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub in local unit tests; use the real one there.
