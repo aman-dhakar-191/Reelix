@@ -2,6 +2,7 @@ package io.github.amandhakar.reelix.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.util.Size
 import android.webkit.WebView
@@ -29,7 +30,11 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -150,7 +155,16 @@ private fun Header() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.ic_reelix_mark), contentDescription = null, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(12.dp))
-            Text("Reelix", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Reelix",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            val context = LocalContext.current
+            IconButton(onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }) {
+                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(

@@ -39,5 +39,21 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false"
+            android:label="Settings" />
+
+        <!-- Tools for AI agents through Agent Bridge. Off until Settings > AI agents is turned on. -->
+        <service
+            android:name=".agent.ReelixAgentTools"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.amandhakar.agenttools.TOOL_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="io.github.amandhakar.agenttools.DESCRIPTION"
+                android:value="Save Instagram reels to the gallery from a link, and list the reels already saved" />
+        </service>
     </application>
 </manifest>

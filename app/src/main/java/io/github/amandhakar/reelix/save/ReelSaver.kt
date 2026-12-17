@@ -108,6 +108,12 @@ class ReelSaver(private val context: Context) {
     }
 
     /** Reels saved by Reelix, newest first. */
+    /** The file name of a video Reelix saved, or null if it's gone. */
+    fun nameOf(uri: Uri): String? =
+        resolver.query(uri, arrayOf(MediaStore.Video.Media.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+
     fun savedReels(): List<SavedReel> {
         val out = mutableListOf<SavedReel>()
         resolver.query(
