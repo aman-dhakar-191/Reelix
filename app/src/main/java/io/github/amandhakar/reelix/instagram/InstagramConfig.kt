@@ -12,9 +12,16 @@ import java.net.URL
  * Reelix reads them from config/instagram.json in its GitHub repo: a fix there needs no new release.
  * The built-in values match yt-dlp 2026.12.12.
  */
-data class InstagramConfig(val docId: String, val appId: String, val asbdId: String) {
+data class InstagramConfig(
+    val docId: String,
+    val appId: String,
+    val asbdId: String,
+    /** The query Instagram's signed-in website uses; asked only for a photo post's song. */
+    val shortcodeDocId: String = DEFAULT_SHORTCODE_DOC_ID,
+) {
 
     companion object {
+        const val DEFAULT_SHORTCODE_DOC_ID = "29484480264496033"
         val BUILT_IN = InstagramConfig(
             docId = "27130156389949648",
             appId = "936619743392459",
@@ -56,6 +63,7 @@ data class InstagramConfig(val docId: String, val appId: String, val asbdId: Str
                 docId = o.getString("docId").filter { it.isDigit() }.ifEmpty { return null },
                 appId = o.getString("appId").filter { it.isDigit() }.ifEmpty { return null },
                 asbdId = o.optString("asbdId", BUILT_IN.asbdId).filter { it.isDigit() }.ifEmpty { BUILT_IN.asbdId },
+                shortcodeDocId = o.optString("shortcodeDocId").filter { it.isDigit() }.ifEmpty { DEFAULT_SHORTCODE_DOC_ID },
             )
         }.getOrNull()
     }

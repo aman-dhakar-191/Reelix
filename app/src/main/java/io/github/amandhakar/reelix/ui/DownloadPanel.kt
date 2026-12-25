@@ -44,10 +44,12 @@ fun DownloadPanel(
                 val photos = state.uris.count { isPhoto(context, it) }
                 val videos = state.uris.size - photos
                 val title = when {
+                    state.songAdded -> "Added this post's song"
                     state.alreadyHad -> "You already saved this post"
-                    state.uris.size > 1 -> "Saved " + listOfNotNull(
+                    state.uris.size > 1 || state.song != null -> "Saved " + listOfNotNull(
                         countOf(photos, "photo"),
                         countOf(videos, "video"),
+                        "the song".takeIf { state.song != null },
                     ).joinToString(" and ")
                     else -> "Saved to your gallery"
                 }
@@ -57,7 +59,12 @@ fun DownloadPanel(
                 ).joinToString(" and ")
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    listOfNotNull(state.username?.let { "From @$it." }, "It's in $where.").joinToString(" "),
+                    listOfNotNull(
+                        state.username?.let { "From @$it." },
+                        "It's in $where.",
+                        "The song is in Music/Reelix.".takeIf { state.song != null },
+                        "Instagram didn't share the song file.".takeIf { state.songMissing },
+                    ).joinToString(" "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
