@@ -74,7 +74,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
 
     // AI agents (Settings > AI agents, off by default)
-    implementation("aman-dhakar-191:agent-tools-sdk:0.12.3@aar")
+    implementation("aman-dhakar-191:agent-tools-sdk:0.15.0@aar")
 
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub in local unit tests; use the real one there.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Agent Tools SDK's Agent access screen. Colours match ui/theme/Theme.kt. -->
+    <color name="agent_tools_accent">#FF3DDC97</color>
+    <color name="agent_tools_on_accent">#FF00391F</color>
+</resources>

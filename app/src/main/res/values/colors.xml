@@ -3,4 +3,7 @@
     <color name="ic_launcher_background">#FF14172C</color>
     <color name="reelix_background_light">#FFF7F8FC</color>
     <color name="reelix_background_dark">#FF0B0D1A</color>
+    <!-- The Agent Tools SDK's Agent access screen. Colours match ui/theme/Theme.kt. -->
+    <color name="agent_tools_accent">#FF0A7A4E</color>
+    <color name="agent_tools_on_accent">#FFFFFFFF</color>
 </resources>

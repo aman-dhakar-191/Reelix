@@ -33,6 +33,9 @@ use Reelix. It offers two tools: `save_reel` (save a public reel or post from it
 saved, with each post's caption and song). Each agent
 app needs your OK once. The switch is off by default.
 
+Settings > AI agents > Agent apps and activity opens the SDK's Agent access screen: the agent apps you've allowed and
+what they did, with full details for each call, a CSV export and a Clear button.
+
 ## Captions and songs for other apps
 
 Reelix saves videos to Movies/Reelix and photos to Pictures/Reelix. For each file it also keeps the post's link,
