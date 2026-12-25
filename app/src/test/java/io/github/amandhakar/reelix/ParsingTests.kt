@@ -83,6 +83,28 @@ class ParsingTests {
         assertEquals(Song("Song", "Band"), MediaParser.song(product))
     }
 
+    @Test fun readsPhotoPostSongFile() {
+        val product = JSONObject(
+            """{"image_versions2":{"candidates":[{"url":"https://i.cdn/a.jpg"}]},
+               "music_metadata":{"music_info":{"music_asset_info":{"title":"Song","display_artist":"Band",
+               "progressive_download_url":"https://a.cdn/song.m4a"}}}}""",
+        )
+        val info = MediaParser.parseProduct(product, "abc")
+        assertEquals("https://a.cdn/song.m4a", info.song?.audioUrl)
+        assertTrue(info.hasPhoto)
+    }
+
+    @Test fun namesSoundFields() {
+        val product = JSONObject("""{"music_metadata":null,"has_audio":false,"user":{}}""")
+        assertEquals("has_audio, music_metadata=null", MediaParser.soundFields(product))
+    }
+
+    @Test fun matchesSongFileNames() {
+        assertTrue(ReelSaver.isNameFor("reelix_maker_Chunk8-jurw_song.m4a", "Chunk8-jurw"))
+        assertEquals("audio/mp4" to "m4a", ReelSaver.audioTypeOf("video/mp4"))
+        assertEquals("audio/mpeg" to "mp3", ReelSaver.audioTypeOf("audio/mpeg"))
+    }
+
     @Test fun noSongIsNull() {
         assertNull(MediaParser.song(JSONObject("{}")))
     }

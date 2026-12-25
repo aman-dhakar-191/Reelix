@@ -12,8 +12,8 @@ data class PostMedia(
     val isVideo: Boolean = true,
 )
 
-/** The song a post uses, as Instagram names it. */
-data class Song(val title: String, val artist: String?)
+/** The song a post uses, as Instagram names it, and its audio file when Instagram gives one. */
+data class Song(val title: String, val artist: String?, val audioUrl: String? = null)
 
 /** What Reelix knows about a post once Instagram has described it. */
 data class ReelInfo(
@@ -22,7 +22,12 @@ data class ReelInfo(
     val caption: String?,
     val media: List<PostMedia>,
     val song: Song? = null,
-)
+    /** For a photo post without a song file: what Instagram answered when Reelix asked for the song. */
+    val songLookup: String? = null,
+) {
+    /** A photo doesn't carry the song's sound, so Reelix saves it as a file of its own. */
+    val hasPhoto: Boolean get() = media.any { !it.isVideo }
+}
 
 /** Reads the media JSON that Instagram's web API and pages return. Pure Kotlin so it can be unit tested. */
 object MediaParser {
@@ -46,19 +51,36 @@ object MediaParser {
      */
     fun song(product: JSONObject): Song? {
         val clips = product.optJSONObject("clips_metadata")
+        val metadata = product.optJSONObject("music_metadata")
         val asset = clips?.optJSONObject("music_info")?.optJSONObject("music_asset_info")
-            ?: product.optJSONObject("music_metadata")?.optJSONObject("music_info")?.optJSONObject("music_asset_info")
+            ?: metadata?.optJSONObject("music_info")?.optJSONObject("music_asset_info")
         if (asset != null) {
             val title = asset.optString("title").trim()
             if (title.isNotEmpty() && title != "null") {
-                return Song(title, asset.optString("display_artist").trim().takeIf { it.isNotEmpty() && it != "null" })
+                val artist = asset.optString("display_artist").trim().takeIf { it.isNotEmpty() && it != "null" }
+                return Song(title, artist, audioUrl(asset))
             }
         }
-        val original = clips?.optJSONObject("original_sound_info") ?: return null
+        val original = clips?.optJSONObject("original_sound_info")
+            ?: metadata?.optJSONObject("original_sound_info")
+            ?: return null
         val title = original.optString("original_audio_title").trim().takeIf { it.isNotEmpty() && it != "null" } ?: return null
         val artist = original.optJSONObject("ig_artist")?.optString("username")?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
-        return Song(title, artist)
+        return Song(title, artist, audioUrl(original))
     }
+
+    private fun audioUrl(sound: JSONObject): String? =
+        listOf("progressive_download_url", "fast_start_progressive_download_url")
+            .map { sound.optString(it) }
+            .firstOrNull { it.startsWith("https://") }
+
+    /** The names of [product]'s fields about sound, to tell what Instagram sent when there's no song file. */
+    fun soundFields(product: JSONObject): String =
+        product.keys().asSequence()
+            .filter { key -> listOf("music", "audio", "sound", "clips").any { it in key } }
+            .sorted()
+            .joinToString(", ") { if (product.isNull(it)) "$it=null" else it }
+            .ifEmpty { "none" }
 
     /** The largest of a media item's image_versions2 candidates. Used for photos. */
     fun bestImage(media: JSONObject): PostMedia? {

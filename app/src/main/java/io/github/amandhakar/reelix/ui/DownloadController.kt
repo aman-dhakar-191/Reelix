@@ -21,7 +21,17 @@ import kotlinx.coroutines.withContext
 sealed interface DownloadState {
     data object Idle : DownloadState
     data class Working(val step: String, val progress: Float?) : DownloadState
-    data class Saved(val username: String?, val uris: List<Uri>, val alreadyHad: Boolean) : DownloadState
+    data class Saved(
+        val username: String?,
+        val uris: List<Uri>,
+        val alreadyHad: Boolean,
+        /** The photo post's song file, when Reelix has one. */
+        val song: Uri? = null,
+        /** True when Instagram named a song but gave no file for it. */
+        val songMissing: Boolean = false,
+        /** True when this run added the song to a post saved earlier. */
+        val songAdded: Boolean = false,
+    ) : DownloadState
     data class Failed(val message: String, val text: String?) : DownloadState
 }
 
@@ -64,7 +74,16 @@ class DownloadController(
         try {
             val already = withContext(Dispatchers.IO) { saver.existingFor(link.shortcode) }
             if (already.isNotEmpty()) {
-                state = DownloadState.Saved(null, already, alreadyHad = true)
+                var song = withContext(Dispatchers.IO) { saver.existingSongFor(link.shortcode) }
+                var added = false
+                // A photo post saved without its song: look for it again.
+                if (song == null && already.any { it.toString().contains("/images/") }) {
+                    state = DownloadState.Working("Looking for the song", null)
+                    song = addSong(link)
+                    added = song != null
+                    if (added) savedVersion++
+                }
+                state = DownloadState.Saved(null, already, alreadyHad = true, song = song, songAdded = added)
                 return
             }
             state = DownloadState.Working("Asking Instagram for the post", null)
@@ -83,8 +102,16 @@ class DownloadController(
                     state = DownloadState.Working(step, p.takeIf { it >= 0f })
                 }
             }
+            if (info.hasPhoto && info.song?.audioUrl != null) state = DownloadState.Working("Saving the song", null)
+            val song = saver.saveSong(info, fetcher.userAgent)
             savedVersion++
-            state = DownloadState.Saved(info.username, uris, alreadyHad = false)
+            state = DownloadState.Saved(
+                info.username,
+                uris,
+                alreadyHad = false,
+                song = song,
+                songMissing = info.hasPhoto && info.song != null && song == null,
+            )
         } catch (c: CancellationException) {
             throw c
         } catch (e: ReelFetchException) {
@@ -92,5 +119,14 @@ class DownloadController(
         } catch (e: Exception) {
             state = DownloadState.Failed("Couldn't save it. ${e.message.orEmpty()}".trim(), text)
         }
+    }
+
+    private suspend fun addSong(link: ReelLink): Uri? = try {
+        val info = fetcher.fetch(link, InstagramConfig.load(context))
+        saver.saveSong(info, fetcher.userAgent)
+    } catch (c: CancellationException) {
+        throw c
+    } catch (e: Exception) {
+        null
     }
 }

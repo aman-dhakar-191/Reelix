@@ -30,6 +30,9 @@ class ReelFetchException(message: String) : Exception(message)
  *  3. the media JSON that the reel's own page embeds
  *  4. the embed page's video_url
  *
+ * A photo post's song is often missing from the signed-out answer, so for those Reelix also asks
+ * /api/v1/media/<id>/info/, the website's by-shortcode query and the page's own JSON.
+ *
  * Every call must be made on the main thread.
  */
 class ReelFetcher(private val webView: WebView) {
@@ -90,15 +93,16 @@ class ReelFetcher(private val webView: WebView) {
             val (kind, payload) = runScript(apiScript(link, config)) ?: ("timeout" to "")
             when (kind) {
                 "product" -> {
-                    val info = runCatching { MediaParser.parseProduct(JSONObject(payload), link.shortcode) }.getOrNull()
-                    if (info != null && info.media.isNotEmpty()) return info
+                    val product = runCatching { JSONObject(payload) }.getOrNull()
+                    val info = product?.let { runCatching { MediaParser.parseProduct(it, link.shortcode) }.getOrNull() }
+                    if (info != null && info.media.isNotEmpty()) return withSong(info, product, link, config)
                     if (info != null) throw ReelFetchException("There's no photo or video in this post to save.")
                     notes += "unreadable media"
                 }
                 "scripts" -> {
                     val scripts = runCatching { JSONArray(payload) }.getOrNull()
                         ?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }.orEmpty()
-                    MediaParser.parseFromPageScripts(scripts, link.shortcode)?.let { return it }
+                    MediaParser.parseFromPageScripts(scripts, link.shortcode)?.let { return withSong(it, null, link, config) }
                     notes += "page had no media"
                 }
                 else -> notes += "$kind $payload".take(300)
@@ -119,6 +123,45 @@ class ReelFetcher(private val webView: WebView) {
             else
                 "Instagram didn't share this reel. It may be private or deleted, or Instagram is limiting requests for now, so try again in a few minutes."
         )
+    }
+
+    /**
+     * For a photo post whose answer had no song file, asks Instagram the other ways a signed-out visitor can.
+     * The reel's page must still be loaded. Never fails the save.
+     */
+    private suspend fun withSong(info: ReelInfo, product: JSONObject?, link: ReelLink, config: InstagramConfig): ReelInfo {
+        if (!info.hasPhoto || info.song?.audioUrl != null) return info
+        var song = info.song
+        val notes = mutableListOf<String>()
+        product?.let { notes += "first answer had " + MediaParser.soundFields(it) }
+        runCatching {
+            val (kind, payload) = runScript(apiScript(link, config, songOnly = true)) ?: ("timeout" to "")
+            if (kind == "song") {
+                val answer = JSONObject(payload)
+                val items = answer.optJSONArray("items")
+                for (i in 0 until (items?.length() ?: 0)) {
+                    val item = items!!.optJSONObject(i) ?: continue
+                    val found = MediaParser.song(item.getJSONObject("item"))
+                    notes += item.optString("source") + " had " + MediaParser.soundFields(item.getJSONObject("item"))
+                    if (found != null && (song == null || found.audioUrl != null)) song = found
+                }
+                val scripts = answer.optJSONArray("scripts")
+                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }.orEmpty()
+                MediaParser.parseFromPageScripts(scripts, link.shortcode)?.song?.let {
+                    if (song == null || it.audioUrl != null) song = it
+                }
+                val errors = answer.optJSONArray("errors")
+                for (i in 0 until (errors?.length() ?: 0)) notes += errors!!.optString(i)
+            } else {
+                notes += "song lookup $kind"
+            }
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            notes += "song lookup failed"
+        }
+        val lookup = if (song?.audioUrl == null) notes.joinToString("; ").take(600) else null
+        lookup?.let { android.util.Log.i("Reelix", "no song file for ${link.shortcode}: $it") }
+        return info.copy(song = song, songLookup = lookup)
     }
 
     /** Loads [url] and waits for it to finish, returning the address it ended on. */
@@ -142,7 +185,7 @@ class ReelFetcher(private val webView: WebView) {
         return out
     }
 
-    private fun apiScript(link: ReelLink, config: InstagramConfig): String {
+    private fun apiScript(link: ReelLink, config: InstagramConfig, songOnly: Boolean = false): String {
         val signedIn = CookieManager.getInstance().getCookie("https://www.instagram.com")
             ?.contains("sessionid=") == true
         val cfg = JSONObject()
@@ -152,6 +195,9 @@ class ReelFetcher(private val webView: WebView) {
             .put("appId", config.appId)
             .put("asbdId", config.asbdId)
             .put("signedIn", signedIn)
+            .put("songOnly", songOnly)
+            .put("shortcode", link.shortcode.let { if (it.length > 28) it.dropLast(28) else it })
+            .put("shortcodeDocId", config.shortcodeDocId)
         return API_SCRIPT.replace("__CFG__", cfg.toString())
     }
 
@@ -187,7 +233,50 @@ class ReelFetcher(private val webView: WebView) {
     return out;
   }
   var base = { 'X-IG-App-ID': cfg.appId, 'X-ASBD-ID': cfg.asbdId, 'X-IG-WWW-Claim': '0', 'Accept': '*/*' };
+  async function graphql(name, docId, variables, lsd, csrf){
+    var h = Object.assign({}, base, {
+      'X-FB-Friendly-Name': name,
+      'X-FB-LSD': lsd,
+      'X-Requested-With': 'XMLHttpRequest',
+      'Content-Type': 'application/x-www-form-urlencoded'
+    });
+    if (csrf) h['X-CSRFToken'] = csrf;
+    var body = new URLSearchParams({
+      lsd: lsd,
+      fb_api_caller_class: 'RelayModern',
+      fb_api_req_friendly_name: name,
+      server_timestamps: 'true',
+      variables: JSON.stringify(variables),
+      doc_id: docId
+    });
+    var g = await fetch('/api/graphql', { method: 'POST', headers: h, body: body, credentials: 'include' });
+    var text = await g.text();
+    return { status: g.status, data: (JSON.parse(text.replace(/^for \(;;\);/, '')) || {}).data };
+  }
+  async function songLookup(){
+    var out = { items: [], errors: [], scripts: pageScripts() };
+    try {
+      var r = await fetch('/api/v1/media/' + cfg.pk + '/info/', { headers: base, credentials: 'include' });
+      var j = r.ok ? await r.json() : null;
+      if (j && j.items && j.items.length) out.items.push({ source: 'info', item: j.items[0] });
+      else out.errors.push('info ' + r.status);
+    } catch(e) { out.errors.push('info failed'); }
+    var lsd = lsdToken();
+    if (lsd) {
+      try {
+        var q = await graphql('PolarisPostActionLoadPostQueryShortcodeQuery', cfg.shortcodeDocId,
+          { shortcode: cfg.shortcode }, lsd, cookie('csrftoken'));
+        var web = q.data && q.data.xdt_api__v1__media__shortcode__web_info;
+        if (web && web.items && web.items.length) out.items.push({ source: 'web', item: web.items[0] });
+        else out.errors.push('web empty ' + q.status);
+      } catch(e) { out.errors.push('web failed'); }
+    } else {
+      out.errors.push('no lsd');
+    }
+    done('song', out);
+  }
   (async function(){
+    if (cfg.songOnly) return songLookup();
     var errors = [];
     if (cfg.signedIn) {
       try {
@@ -204,28 +293,12 @@ class ReelFetcher(private val webView: WebView) {
     var lsd = lsdToken();
     if (lsd) {
       try {
-        var h = Object.assign({}, base, {
-          'X-FB-Friendly-Name': 'PolarisLoggedOutDesktopWWWPostRootContentQuery',
-          'X-FB-LSD': lsd,
-          'X-Requested-With': 'XMLHttpRequest',
-          'Content-Type': 'application/x-www-form-urlencoded'
-        });
         var csrf = cookie('csrftoken');
-        if (csrf && ruling && ruling.status === 'ok') h['X-CSRFToken'] = csrf;
-        var body = new URLSearchParams({
-          lsd: lsd,
-          fb_api_caller_class: 'RelayModern',
-          fb_api_req_friendly_name: 'PolarisLoggedOutDesktopWWWPostRootContentQuery',
-          server_timestamps: 'true',
-          variables: JSON.stringify({ media_id: cfg.pk }),
-          doc_id: cfg.docId
-        });
-        var g = await fetch('/api/graphql', { method: 'POST', headers: h, body: body, credentials: 'include' });
-        var text = await g.text();
-        var gj = JSON.parse(text.replace(/^for \(;;\);/, ''));
-        var media = gj && gj.data && gj.data.xig_polaris_media;
+        var q = await graphql('PolarisLoggedOutDesktopWWWPostRootContentQuery', cfg.docId, { media_id: cfg.pk }, lsd,
+          ruling && ruling.status === 'ok' ? csrf : null);
+        var media = q.data && q.data.xig_polaris_media;
         if (media && media.if_not_gated_logged_out) return done('product', media.if_not_gated_logged_out);
-        errors.push('graphql empty ' + g.status);
+        errors.push('graphql empty ' + q.status);
       } catch(e) { errors.push('graphql ' + e); }
     } else {
       errors.push('no lsd');
